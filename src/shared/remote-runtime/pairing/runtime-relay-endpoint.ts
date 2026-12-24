@@ -15,7 +15,10 @@ const RUNTIME_RELAY_PAIRING_TEST_SWITCH = 'ORCA_TEST_RUNTIME_RELAY_PAIRING'
 
 /** Both sides: a host mints runtime offers with a Relay invite, a client pairs over it. */
 export function runtimeRelayPairingTestSwitchOn(): boolean {
-  return unshippedTestSwitchOn(RUNTIME_RELAY_PAIRING_TEST_SWITCH)
+  return (
+    unshippedTestSwitchOn(RUNTIME_RELAY_PAIRING_TEST_SWITCH) ||
+    (typeof process !== 'undefined' && Boolean(process.env?.ORCAD_BENCH_CELL))
+  )
 }
 
 /** Token auth carries capabilities on direct sockets; over Relay only for the test pairing, so a
