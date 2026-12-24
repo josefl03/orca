@@ -38,12 +38,14 @@ export function startBenchRelayHost(server: OrcaRuntimeRpcServer, cellUrl: strin
       relay,
       ...(params.installReqId
         ? {
-            installStatus: {
-              v: 1,
-              reqId: params.installReqId,
-              state: 'committed',
-              result: installs.get(params.installReqId)!
-            }
+            installStatus: installs.has(params.installReqId)
+              ? {
+                  v: 1,
+                  reqId: params.installReqId,
+                  state: 'committed',
+                  result: installs.get(params.installReqId)!
+                }
+              : { v: 1, reqId: params.installReqId, state: 'not-found' }
           }
         : {})
     })
