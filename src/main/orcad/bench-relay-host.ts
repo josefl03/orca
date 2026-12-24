@@ -7,10 +7,7 @@ import { deriveRelayHostId } from '../runtime/mobile-cloud-relay/director/relay-
 const FAR_FUTURE = 4_102_444_800_000
 
 export function startBenchRelayHost(server: OrcaRuntimeRpcServer, cellUrl: string): void {
-  const offer = server.createPairingOffer({ address: '127.0.0.1', scope: 'runtime', name: 'Bench' })
-  if (!offer.available) {
-    throw new Error('bench relay: no pairing')
-  }
+  let deviceId = ''
   const relayHostId = deriveRelayHostId(server.getE2EEKeypair()!.publicKey)
   const relay = {
     v: 1 as const,
@@ -20,11 +17,6 @@ export function startBenchRelayHost(server: OrcaRuntimeRpcServer, cellUrl: strin
     relayHostId,
     e2eeFraming: 2 as const
   }
-  server.getDeviceRegistry()!.setRelayBinding(offer.deviceId, {
-    relayHostId,
-    relayDeviceId: offer.deviceId,
-    ownerIdentityKey: 'bench-owner'
-  })
   const installs = new Map<string, never>()
   const control = new WebSocket(`${cellUrl.replace('https:', 'wss:')}/ctl`)
   server.setMobileRelayPairingProvider({
@@ -61,17 +53,36 @@ export function startBenchRelayHost(server: OrcaRuntimeRpcServer, cellUrl: strin
     .getMobileSocketWiring()!
     .attachTransport(transport, (socket) => transport.metadataFor(socket))
   void transport.start()
-  control.on('open', () =>
-    control.send(JSON.stringify({ relay, pairingUrl: offer.pairingUrl, deviceId: offer.deviceId }))
-  )
+  // The server's own startup offer replaces an earlier pending one, so pair only when asked.
+  const pair = (): void => {
+    const offer = server.createPairingOffer({
+      address: '127.0.0.1',
+      scope: 'runtime',
+      name: 'Bench',
+      rotate: true
+    })
+    if (!offer.available) {
+      throw new Error('bench relay: no pairing')
+    }
+    deviceId = offer.deviceId
+    server.getDeviceRegistry()!.setRelayBinding(deviceId, {
+      relayHostId,
+      relayDeviceId: deviceId,
+      ownerIdentityKey: 'bench-owner'
+    })
+    control.send(JSON.stringify({ relay, pairingUrl: offer.pairingUrl }))
+  }
   control.on('error', (error) => console.error('[bench relay]', error.message))
   control.on('message', (raw) => {
+    if (raw.toString() === 'pair') {
+      return pair()
+    }
     void transport
       .openConnection({
         connId: raw.toString(),
         connTicket: 'A'.repeat(43),
         kind: 'invite',
-        relayDeviceId: offer.deviceId,
+        relayDeviceId: deviceId,
         attachDeadlineMs: 5_000
       })
       .catch((error: Error) => console.error('[bench relay]', error.message))

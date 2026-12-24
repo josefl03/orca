@@ -39,11 +39,14 @@ export async function startBenchCell(key: string, cert: string) {
   let control: WebSocket | null = null
   let count = 0
   let named: (value: { relay: never; pairingUrl: string }) => void = () => {}
+  let connected = (): void => {}
+  const online = new Promise<void>((resolve) => (connected = resolve))
   const host = new Promise<{ relay: never; pairingUrl: string }>((resolve) => (named = resolve))
   wss.on('connection', (socket, request) => {
     const path = request.url ?? ''
     if (path === '/ctl') {
       control = socket
+      connected()
       socket.once('message', (raw) => named(JSON.parse(raw.toString())))
       return
     }
@@ -69,7 +72,11 @@ export async function startBenchCell(key: string, cert: string) {
   })
   return {
     url: `https://127.0.0.1:${port}`,
-    host,
+    pair: async () => {
+      await online
+      control?.send('pair')
+      return host
+    },
     clientUrl: `ws://127.0.0.1:${plainPort}`,
     limits: splicer.limitCloses
   }
@@ -79,7 +86,7 @@ export async function pairOverBenchCell(
   name: string,
   cell: Awaited<ReturnType<typeof startBenchCell>>
 ) {
-  const { relay, pairingUrl } = await cell.host
+  const { relay, pairingUrl } = await cell.pair()
   const direct = pairedRuntimeConnectionFromOffer(parsePairingCode(pairingUrl)!)
   const connection = {
     ...direct,
